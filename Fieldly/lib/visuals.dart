@@ -249,6 +249,8 @@ class VisitTile extends StatelessWidget {
         ? 'Synced'
         : active
         ? 'Syncing'
+        : row['problem'] != null
+        ? 'Check visit'
         : row['attempts'] != 0
         ? 'Will retry'
         : 'Pending';

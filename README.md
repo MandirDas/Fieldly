@@ -33,7 +33,7 @@ To verify offline startup in Chrome, wait until the service worker is active und
 
 <img src="docs/offline.png" width="260" alt="Garden Store pending after offline reload"> <img src="docs/synced.png" width="260" alt="Garden Store synced after reconnecting">
 
-Browser storage is scoped to a site and browser profile. Preview URLs have separate databases. Clearing site data or browser storage eviction can remove visits. Use a regular browser profile.
+The first save requests persistent storage where supported. Browsers may decline. A quota estimate helps detect insufficient space before writing. If saving fails, the form stays open for retry. Browser storage is scoped to a site and browser profile. Preview URLs have separate databases. Clearing site data or browser storage eviction can remove visits. Use a regular browser profile.
 
 ## GitHub → Vercel
 
@@ -45,7 +45,9 @@ Import the GitHub repository into Vercel with the repository root as the project
 2. Log a shop and outcome. Add a note or a photo if you like. On a simulator use the photo library.
 3. Close and reopen the app. The pending visit and offline setting survive. Tap the visit to inspect the note and photo.
 4. Turn off **Simulate offline** with a connection available. Watch the ring fill as uploads finish.
-5. Enable **Fail next upload** and log another visit. The first attempt fails. The app automatically retries after five seconds. Pull down to retry immediately.
+5. Enable **Fail next upload** and log another visit. The first attempt fails. The app automatically retries after one to five seconds. Pull down to retry immediately.
+
+6. Enable **Lose next response** to simulate a server commit followed by a dropped acknowledgement. The retry must match the stored receipt.
 
 ## Design
 
@@ -60,9 +62,10 @@ flowchart LR
 ```
 
 - [VisitStore](Fieldly/lib/store.dart) saves the visit, optional compressed image and pending state in one insert. The form confirms only after commit. A failed save leaves input in place. The list query skips photo bytes.
-- [SyncEngine](Fieldly/lib/sync.dart) serializes upload attempts and coalesces competing triggers. A null acknowledgement means outstanding, including during upload. An interrupted worker leaves no stuck in-progress flag. Backoff doubles from five seconds to five minutes and survives restarts. The demo treats upload errors as transient.
+- [SyncEngine](Fieldly/lib/sync.dart) serializes upload attempts and coalesces competing triggers. A null acknowledgement means outstanding, including during upload. Each upload claims its row atomically for 30 seconds. Only the current token can finish the claim. Tabs sharing the SQLite database can process different visits. BroadcastChannel signals other tabs to refresh without transmitting shop details. A crashed worker’s claim expires without manual intervention.
+- Transient failures retry with randomized delays starting at one second. The upper bound doubles from five seconds to five minutes. A server retry delay can extend that window. Permanent rejections and conflicting acknowledgements pause automatic retries for the affected visit. Tap it to see the reason. Manual retry rechecks outstanding visits.
 - [Today](Fieldly/lib/main.dart) reloads local data after writes and when the date changes. The day is the local date at capture. App startup, resume, connectivity events, saves, manual retries and a foreground timer wake the worker.
-- Demo receipts are unique by visit UUID. A lost response can cause another request, but only one receipt. **Synced means accepted by a local stub.** It stores the receipt on the same device. There is no remote backup, and deleting app data removes visits.
+- Demo receipts store the immutable fields, photo hash, SHA-256 payload digest and acceptance time. The worker checks both ID and digest before marking a visit synced. Version 1 receipts only have an ID and acquire a digest on first replay. A lost response can cause another request, but only one receipt. **Synced means accepted by a local stub.** It stores the receipt on the same device. There is no remote backup, and deleting app data removes visits.
 
 ## Check
 
@@ -74,8 +77,8 @@ flutter test
 flutter test integration_test/visit_test.dart
 ```
 
-The integration test uses an online mobile emulator and creates a sample visit. Use a disposable simulator. The database tests use temporary files and an injectable clock.
+The integration test uses an online mobile emulator and creates a sample visit. Use a disposable simulator. The database tests use temporary files and an injectable clock. They cover upgrades, expired claims, stale acknowledgements, conflicting payloads and 100 visits with seeded failures.
 
 ## What I would change next
 
-Replace the stub with an authenticated idempotent upload service that acknowledges both visit and photo. Keep the same local queue, distinguish permanent validation errors from outages, and schedule background work through the OS. Today retries resume when the app runs again.
+Replace the stub with an authenticated idempotent upload service that acknowledges both visit and photo. Keep the same local queue, and schedule background work through the OS. Today retries resume when the app runs again.

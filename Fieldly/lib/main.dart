@@ -75,6 +75,7 @@ class Today extends StatefulWidget {
 class _TodayState extends State<Today> {
   VisitStore? store;
   late DemoServer server;
+  TabUpdates? tabs;
   late SyncEngine sync;
   StreamSubscription<List<ConnectivityResult>>? subscription;
   late final AppLifecycleListener lifecycle;
@@ -112,11 +113,22 @@ class _TodayState extends State<Today> {
       if (!mounted) return;
       store = db;
       server = DemoServer(db.db);
-      sync = SyncEngine(db, (row) async {
-        if (!online) throw StateError('Offline');
-        await server.send(row);
-        if (!online) throw StateError('Interrupted');
-      }, refresh);
+      tabs = TabUpdates(refresh);
+      sync = SyncEngine(
+        db,
+        (row) async {
+          if (!online) throw StateError('Offline');
+          final ack = await server.send(row);
+          if (!online) throw StateError('Interrupted');
+          return ack;
+        },
+        () {
+          if (mounted) {
+            refresh();
+            tabs?.notify();
+          }
+        },
+      );
       scheduleDay();
       await refresh();
       if (!mounted) return;
@@ -191,6 +203,7 @@ class _TodayState extends State<Today> {
     lifecycle.dispose();
     subscription?.cancel();
     midnight?.cancel();
+    tabs?.close();
     if (store != null) sync.dispose();
     super.dispose();
   }
@@ -201,6 +214,7 @@ class _TodayState extends State<Today> {
       MaterialPageRoute(builder: (_) => VisitForm(store!)),
     );
     if (saved != true || !mounted) return;
+    tabs?.notify();
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
@@ -245,10 +259,15 @@ class _TodayState extends State<Today> {
               value: server.failNext,
               onChanged: (_) => Navigator.pop(context, 3),
             ),
+            SwitchListTile(
+              title: const Text('Lose next response'),
+              value: server.loseResponse,
+              onChanged: (_) => Navigator.pop(context, 4),
+            ),
             const Padding(
               padding: EdgeInsets.all(18),
               child: Text(
-                'Demo sync stays on this phone.',
+                'Demo sync stays on this device.',
                 style: TextStyle(color: muted),
               ),
             ),
@@ -276,6 +295,10 @@ class _TodayState extends State<Today> {
         }
         return;
       }
+    }
+    if (choice == 4) {
+      server.loseResponse = !server.loseResponse;
+      return;
     }
     if (choice == 3) {
       server.failNext = !server.failNext;
@@ -325,6 +348,7 @@ class _TodayState extends State<Today> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (row['problem'] != null) Text(row['problem'] as String),
               Text(
                 row['shop'] as String,
                 style: Theme.of(context).textTheme.headlineSmall,

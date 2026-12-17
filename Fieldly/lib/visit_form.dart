@@ -1,3 +1,5 @@
+import 'capacity.dart';
+
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -88,11 +90,15 @@ class _VisitFormState extends State<VisitForm> {
     try {
       await widget.store.save(shop.text, outcome!, note.text, photo: photo);
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
           busy = false;
-          message = 'Couldn’t save. Check device storage and try again.';
+          message =
+              error is StorageFull ||
+                  error.toString().toLowerCase().contains('quota')
+              ? 'Storage full. Remove the photo or free space and retry.'
+              : 'Couldn’t save. Check device storage and try again.';
         });
       }
     }
