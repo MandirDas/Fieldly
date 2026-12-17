@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Generated SQLite web binaries
+/web/sqlite3.wasm
+/web/sqflite_sw.js

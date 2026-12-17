@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sqflite/sqflite.dart';
+
+import 'native_store.dart' if (dart.library.js_interop) 'web_store.dart';
 
 import 'store.dart';
 import 'sync.dart';
@@ -18,6 +21,17 @@ class Fieldly extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Fieldly',
+    builder: !kIsWeb
+        ? null
+        : (context, child) => ColoredBox(
+            color: const Color(0xffe3ece6),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: child,
+              ),
+            ),
+          ),
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(
         seedColor: green,
@@ -92,10 +106,7 @@ class _TodayState extends State<Today> {
       error = false;
     });
     try {
-      final db = await VisitStore.open(
-        databaseFactory,
-        '${await getDatabasesPath()}/fieldly.db',
-      );
+      final db = await openStore();
       if (!mounted) return;
       simulate = (await db.db.query('demo')).isNotEmpty;
       if (!mounted) return;

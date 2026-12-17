@@ -1,0 +1,9 @@
+{
+  "framework": null,
+  "installCommand": "echo Flutter dependencies installed during build",
+  "buildCommand": "bash Fieldly/tool/build.sh",
+  "outputDirectory": "Fieldly/build/web",
+  "headers": [
+    {"source": "/offline.js", "headers": [{"key":"Cache-Control","value":"no-cache"}]}
+  ]
+}
